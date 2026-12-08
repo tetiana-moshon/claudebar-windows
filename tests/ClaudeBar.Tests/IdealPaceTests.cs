@@ -120,6 +120,20 @@ public class IdealPaceTests
     }
 
     [Fact]
+    public void Weekend_grant_stays_at_zero_when_the_scheduled_reset_is_also_on_the_weekend()
+    {
+        var grant = Monday.AddDays(5).AddHours(12);
+        var reset = Monday.AddDays(6).AddHours(18);
+        var history = new[] { (grant.AddMinutes(-5), 30.0), (grant.AddMinutes(5), 0.0) };
+
+        var lines = IdealPace.WeeklyLines(history, reset, Week, grant.AddHours(-2), reset,
+            excludeWeekends: true, excludeNights: false);
+
+        Assert.Equal(2, lines.Count);
+        Assert.Equal(new[] { (grant, 0.0), (reset, 0.0) }, lines[1]);
+    }
+
+    [Fact]
     public void Clip_interpolates_both_edges()
     {
         var line = new[] { (Monday, 0.0), (Monday.AddHours(10), 100.0) };
