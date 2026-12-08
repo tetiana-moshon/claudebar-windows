@@ -24,6 +24,8 @@ public partial class StatisticsWindow : Window
     private const string RangeKey = "historyRange";
     private const string ExcludeWeekendsKey = "weeklyPaceExcludeWeekends";
     private const string ExcludeNightsKey = "weeklyPaceExcludeNights";
+    private const bool ExcludeWeekendsDefault = true;
+    private const bool ExcludeNightsDefault = false;
 
     private static readonly Brush Primary = Freeze(0xF2, 0xF2, 0xF7);
     private static readonly Brush Secondary = Freeze(0x9A, 0x9A, 0xA0);
@@ -147,9 +149,9 @@ public partial class StatisticsWindow : Window
             Text = "Weekly ideal pace:", FontSize = 11, Foreground = Secondary,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0)
         });
-        row.Children.Add(OptionCheckBox("Exclude weekends", ExcludeWeekendsKey, true,
+        row.Children.Add(OptionCheckBox("Exclude weekends", ExcludeWeekendsKey, ExcludeWeekendsDefault,
             "Keep the green ideal-pace line flat on Saturday and Sunday"));
-        row.Children.Add(OptionCheckBox($"Exclude nights (00:00–{IdealPace.MorningHour:00}:00)", ExcludeNightsKey, false,
+        row.Children.Add(OptionCheckBox($"Exclude nights (00:00–{IdealPace.MorningHour:00}:00)", ExcludeNightsKey, ExcludeNightsDefault,
             $"Keep the green ideal-pace line flat from midnight to {IdealPace.MorningHour:00}:00 in your local time"));
         return row;
     }
@@ -414,8 +416,8 @@ public partial class StatisticsWindow : Window
             .OrderBy(p => p.Date)
             .ToList();
         return IdealPace.WeeklyLines(history, resetsAt, weekly.WindowDuration, lo, hi,
-            Services.Settings.GetBool(ExcludeWeekendsKey, true),
-            Services.Settings.GetBool(ExcludeNightsKey, false));
+            Services.Settings.GetBool(ExcludeWeekendsKey, ExcludeWeekendsDefault),
+            Services.Settings.GetBool(ExcludeNightsKey, ExcludeNightsDefault));
     }
 
     private static T IdealStroke<T>(T shape, Brush brush) where T : Shape

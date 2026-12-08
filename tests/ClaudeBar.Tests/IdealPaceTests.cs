@@ -75,6 +75,51 @@ public class IdealPaceTests
     }
 
     [Fact]
+    public void A_small_dip_is_not_a_reset()
+    {
+        var pts = new[] { (Monday.AddDays(2), 30.0), (Monday.AddDays(2).AddMinutes(5), 29.0) };
+        Assert.Empty(IdealPace.OffScheduleResets(pts, Monday.AddDays(7), Week));
+    }
+
+    [Fact]
+    public void Weekly_lines_split_at_a_scheduled_reset_inside_the_range()
+    {
+        var lines = IdealPace.WeeklyLines(Array.Empty<(DateTime, double)>(), Monday.AddDays(14), Week,
+            Monday.AddDays(5), Monday.AddDays(9), excludeWeekends: false, excludeNights: false);
+        Assert.Equal(2, lines.Count);
+        var ending = lines.Single(l => l[^1].date == Monday.AddDays(7));
+        Assert.Equal(100, ending[^1].pct, 6);
+        Assert.Equal(Monday.AddDays(5), ending[0].date);
+        var starting = lines.Single(l => l[0].date == Monday.AddDays(7));
+        Assert.Equal(0, starting[0].pct);
+        Assert.Equal(Monday.AddDays(9), starting[^1].date);
+    }
+
+    [Fact]
+    public void Weekly_lines_are_clipped_to_a_range_inside_the_window()
+    {
+        var lines = IdealPace.WeeklyLines(Array.Empty<(DateTime, double)>(), Monday.AddDays(7), Week,
+            Monday.AddDays(1), Monday.AddDays(2), excludeWeekends: false, excludeNights: false);
+        var line = Assert.Single(lines);
+        Assert.Equal(Monday.AddDays(1), line[0].date);
+        Assert.Equal(100.0 / 7, line[0].pct, 6);
+        Assert.Equal(Monday.AddDays(2), line[^1].date);
+        Assert.Equal(200.0 / 7, line[^1].pct, 6);
+    }
+
+    [Fact]
+    public void Restarted_segment_honours_weekend_exclusion()
+    {
+        var history = new[] { (Monday.AddDays(2), 30.0), (Monday.AddDays(2).AddMinutes(10), 0.0) };
+        var lines = IdealPace.WeeklyLines(history, Monday.AddDays(7), Week, Monday, Monday.AddDays(7),
+            excludeWeekends: true, excludeNights: false);
+        var restarted = lines.Single(l => l[0].pct == 0 && l[0].date > Monday);
+        var saturday = restarted.Single(p => p.date == Monday.AddDays(5));
+        Assert.Equal(100, saturday.pct, 6);
+        Assert.Equal(100, restarted[^1].pct, 6);
+    }
+
+    [Fact]
     public void Clip_interpolates_both_edges()
     {
         var line = new[] { (Monday, 0.0), (Monday.AddHours(10), 100.0) };

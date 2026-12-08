@@ -105,13 +105,14 @@ public static class IdealPace
     }
 
     /// <summary>
-    /// Resets of a fixed-schedule window that happened off its schedule: a drop from at least
-    /// <paramref name="minPeak"/> %, placed midway between the two samples, and farther than the
-    /// tolerance from every scheduled boundary (multiples of the duration from the reset).
+    /// Resets of a fixed-schedule window that happened off its schedule: a drop of at least
+    /// <paramref name="minDrop"/> points (so a rounding dip or a stale snapshot is not a reset),
+    /// placed midway between the two samples, and farther than the tolerance from every scheduled
+    /// boundary (multiples of the duration from the reset).
     /// </summary>
     public static List<DateTime> OffScheduleResets(
         IReadOnlyList<(DateTime date, double pct)> points, DateTime resetsAt, TimeSpan duration,
-        double minPeak = 5, TimeSpan? tolerance = null)
+        double minDrop = 5, TimeSpan? tolerance = null)
     {
         var resets = new List<DateTime>();
         if (duration <= TimeSpan.Zero || points.Count < 2) return resets;
@@ -119,7 +120,7 @@ public static class IdealPace
         var dur = duration.TotalSeconds;
         for (var i = 1; i < points.Count; i++)
         {
-            if (!(points[i].pct < points[i - 1].pct && points[i - 1].pct >= minPeak)) continue;
+            if (points[i - 1].pct - points[i].pct < minDrop) continue;
             var gap = (points[i].date - points[i - 1].date).TotalSeconds;
             var reset = points[i - 1].date.AddSeconds(gap / 2);
             var phase = Math.Abs((reset - resetsAt).TotalSeconds % dur);
