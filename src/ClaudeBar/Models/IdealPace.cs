@@ -1,9 +1,9 @@
 namespace ClaudeBar.Models;
 
 /// <summary>
-/// The dashed "ideal pace" reference the quota-burn chart draws for the weekly window: rising from
-/// 0 % at a window's start to 100 % at its reset, flat across the calendar periods the user chose to
-/// exclude (weekends, nights). A port of the macOS <c>idealPaceLines</c> / <c>weekdayPacedPoints</c>
+/// The dashed "ideal pace" reference the quota-burn chart draws for the weekly window. It spreads
+/// 100 % over eligible time and stays flat over excluded weekends and nights. A port of the macOS
+/// <c>idealPaceLines</c> / <c>weekdayPacedPoints</c>
 /// helpers, kept free of WPF so it can be tested on its own.
 /// </summary>
 public static class IdealPace
@@ -33,7 +33,7 @@ public static class IdealPace
             foreach (var cut in cuts)
             {
                 var points = WeekdayPacedPoints(paceStart, windowEnd - paceStart, excludeWeekends, excludeNights)
-                             ?? new List<(DateTime, double)> { (paceStart, 0), (windowEnd, 100) };
+                             ?? new List<(DateTime, double)> { (paceStart, 0), (windowEnd, 0) };
                 var clipped = Clip(points, from, cut < to ? cut : to);
                 if (clipped.Count >= 2) lines.Add(clipped);
                 paceStart = cut;
@@ -44,8 +44,7 @@ public static class IdealPace
 
     /// <summary>
     /// Spread 100 % over the eligible time of a window, keeping excluded local periods (Saturday
-    /// and Sunday; 00:00–08:00) flat. Null when nothing in the window is eligible, so the caller
-    /// can fall back to a straight line.
+    /// and Sunday; 00:00–08:00) flat. Null when nothing in the window is eligible.
     /// </summary>
     public static List<(DateTime date, double pct)>? WeekdayPacedPoints(
         DateTime windowStart, TimeSpan duration, bool excludeWeekends, bool excludeNights)

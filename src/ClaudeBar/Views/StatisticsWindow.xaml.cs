@@ -135,7 +135,7 @@ public partial class StatisticsWindow : Window
                 ContentHost.Children.Add(IdealPaceOptions());
             ContentHost.Children.Add(new TextBlock
             {
-                Text = "Lines show percent used. Drops are quota-window resets; breaks are spans when ClaudeBar wasn't running; dots are the latest recorded values. The dashed green line is the weekly ideal pace: 0 % at the window's start to 100 % at its reset.",
+                Text = "Lines show percent used. Drops are quota-window resets; breaks are spans when ClaudeBar wasn't running; dots are the latest recorded values. The dashed green line shows the weekly ideal pace over eligible time.",
                 FontSize = 11, Foreground = Secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0)
             });
         }

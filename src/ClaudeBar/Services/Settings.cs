@@ -85,10 +85,16 @@ public static class Settings
     {
         lock (Gate)
         {
-            if (_cache.TryGetValue(key, out var el) && el.ValueKind == JsonValueKind.Number)
-                return el.GetInt32();
-            return defaultValue;
+            return GetInt(_cache, key, defaultValue);
         }
+    }
+
+    internal static int GetInt(IReadOnlyDictionary<string, JsonElement> settings, string key, int defaultValue)
+    {
+        if (settings.TryGetValue(key, out var el) && el.ValueKind == JsonValueKind.Number &&
+            el.TryGetInt32(out var value))
+            return value;
+        return defaultValue;
     }
 
     public static void SetInt(string key, int value)
