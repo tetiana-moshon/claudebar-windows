@@ -18,7 +18,14 @@ namespace ClaudeBar.Views;
 public partial class StatisticsWindow : Window
 {
     private enum Tab { Usage, Activity }
-    private enum Range { SevenDays, FourteenDays, ThirtyDays }
+    // Values are persisted (settings key "historyRange"), so keep them stable when adding ranges.
+    private enum Range { SevenDays = 0, FourteenDays = 1, ThirtyDays = 2, SixHours = 3, TwelveHours = 4, OneDay = 5 }
+
+    private const string RangeKey = "historyRange";
+    private const string ExcludeWeekendsKey = "weeklyPaceExcludeWeekends";
+    private const string ExcludeNightsKey = "weeklyPaceExcludeNights";
+    private const bool ExcludeWeekendsDefault = true;
+    private const bool ExcludeNightsDefault = false;
 
     private static readonly Brush Primary = Freeze(0xF2, 0xF2, 0xF7);
     private static readonly Brush Secondary = Freeze(0x9A, 0x9A, 0xA0);
@@ -31,7 +38,13 @@ public partial class StatisticsWindow : Window
 
     private readonly UsageStore _store;
     private Tab _tab = Tab.Usage;
-    private Range _range = Range.FourteenDays;
+    private Range _range = LoadRange();
+
+    private static Range LoadRange()
+    {
+        var saved = (Range)Services.Settings.GetInt(RangeKey, (int)Range.OneDay);
+        return Enum.IsDefined(saved) ? saved : Range.OneDay;
+    }
 
     public StatisticsWindow(UsageStore store)
     {
@@ -100,6 +113,9 @@ public partial class StatisticsWindow : Window
         Grid.SetColumn(title, 0);
         header.Children.Add(title);
         var ranges = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        ranges.Children.Add(RangeButton("6h", Range.SixHours));
+        ranges.Children.Add(RangeButton("12h", Range.TwelveHours));
+        ranges.Children.Add(RangeButton("1d", Range.OneDay));
         ranges.Children.Add(RangeButton("7d", Range.SevenDays));
         ranges.Children.Add(RangeButton("14d", Range.FourteenDays));
         ranges.Children.Add(RangeButton("30d", Range.ThirtyDays));
@@ -115,12 +131,48 @@ public partial class StatisticsWindow : Window
         else
         {
             ContentHost.Children.Add(BuildBurnChart(series));
+            if (_store.Snapshot?.Weekly?.ResetsAt is not null)
+                ContentHost.Children.Add(IdealPaceOptions());
             ContentHost.Children.Add(new TextBlock
             {
-                Text = "Lines show percent used. Drops are quota-window resets; breaks are spans when ClaudeBar wasn't running; dots are the latest recorded values.",
+                Text = "Lines show percent used. Drops are quota-window resets; breaks are spans when ClaudeBar wasn't running; dots are the latest recorded values. The dashed green line is the weekly ideal pace: 0 % at the window's start to 100 % at its reset.",
                 FontSize = 11, Foreground = Secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0)
             });
         }
+    }
+
+    private UIElement IdealPaceOptions()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        row.Children.Add(new TextBlock
+        {
+            Text = "Weekly ideal pace:", FontSize = 11, Foreground = Secondary,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0)
+        });
+        row.Children.Add(OptionCheckBox("Exclude weekends", ExcludeWeekendsKey, ExcludeWeekendsDefault,
+            "Keep the green ideal-pace line flat on Saturday and Sunday"));
+        row.Children.Add(OptionCheckBox($"Exclude nights (00:00–{IdealPace.MorningHour:00}:00)", ExcludeNightsKey, ExcludeNightsDefault,
+            $"Keep the green ideal-pace line flat from midnight to {IdealPace.MorningHour:00}:00 in your local time"));
+        return row;
+    }
+
+    private UIElement OptionCheckBox(string label, string key, bool defaultValue, string tooltip)
+    {
+        var cb = new CheckBox
+        {
+            Content = new TextBlock { Text = label, FontSize = 11, Foreground = Primary },
+            IsChecked = Services.Settings.GetBool(key, defaultValue),
+            Foreground = Primary,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 16, 0),
+            ToolTip = tooltip
+        };
+        cb.Click += (_, _) =>
+        {
+            Services.Settings.SetBool(key, cb.IsChecked == true);
+            Rebuild();
+        };
+        return cb;
     }
 
     private UIElement UsageCard(string title, string subtitle, RateWindow window, Brush color)
@@ -261,6 +313,17 @@ public partial class StatisticsWindow : Window
             legend.Children.Add(item);
             idx++;
         }
+
+        var weeklyIdx = series.Keys.ToList().IndexOf("Weekly");
+        var idealBrush = SeriesPalette[(weeklyIdx < 0 ? 1 : weeklyIdx) % SeriesPalette.Length];
+        var idealLines = WeeklyIdealLines(lo, hi);
+        if (idealLines.Count > 0)
+        {
+            var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 16, 0) };
+            item.Children.Add(IdealStroke(new System.Windows.Shapes.Line { X1 = 0, Y1 = 5, X2 = 16, Y2 = 5, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center }, idealBrush));
+            item.Children.Add(new TextBlock { Text = "Weekly ideal pace", FontSize = 11, Foreground = Secondary });
+            legend.Children.Add(item);
+        }
         container.Children.Add(legend);
 
         var canvas = new Canvas { Width = width, Height = height };
@@ -288,6 +351,14 @@ public partial class StatisticsWindow : Window
             Canvas.SetLeft(label, x - 18);
             Canvas.SetTop(label, padT + plotH + 3);
             canvas.Children.Add(label);
+        }
+
+        // Weekly ideal pace: dashed, under the real series.
+        foreach (var line in idealLines)
+        {
+            var poly = IdealStroke(new Polyline { StrokeLineJoin = PenLineJoin.Round }, idealBrush);
+            foreach (var (d, p) in line) poly.Points.Add(new Point(X(d), Y(p)));
+            canvas.Children.Add(poly);
         }
 
         // Series polylines + latest dot
@@ -330,6 +401,32 @@ public partial class StatisticsWindow : Window
 
         container.Children.Add(canvas);
         return container;
+    }
+
+    /// <summary>
+    /// Weekly ideal-pace polylines over the chart's time span, honouring the weekend/night
+    /// exclusions. Empty when the weekly window or its reset time is unknown.
+    /// </summary>
+    private List<List<(DateTime date, double pct)>> WeeklyIdealLines(DateTime lo, DateTime hi)
+    {
+        if (_store.Snapshot?.Weekly is not { ResetsAt: { } resetsAt } weekly) return new();
+        var history = _store.History.Samples
+            .Where(s => s.Weekly.HasValue)
+            .Select(s => (s.Date, s.Weekly!.Value))
+            .OrderBy(p => p.Date)
+            .ToList();
+        return IdealPace.WeeklyLines(history, resetsAt, weekly.WindowDuration, lo, hi,
+            Services.Settings.GetBool(ExcludeWeekendsKey, ExcludeWeekendsDefault),
+            Services.Settings.GetBool(ExcludeNightsKey, ExcludeNightsDefault));
+    }
+
+    private static T IdealStroke<T>(T shape, Brush brush) where T : Shape
+    {
+        shape.Stroke = brush;
+        shape.StrokeThickness = 1.5;
+        shape.Opacity = 0.55;
+        shape.StrokeDashArray = new DoubleCollection { 3, 3 };
+        return shape;
     }
 
     private static (int count, bool showTime) XAxisStyle(TimeSpan span)
@@ -509,12 +606,20 @@ public partial class StatisticsWindow : Window
             Content = label, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(4, 0, 0, 0),
             IsChecked = _range == range
         };
-        btn.Click += (_, _) => { _range = range; Rebuild(); };
+        btn.Click += (_, _) =>
+        {
+            _range = range;
+            Services.Settings.SetInt(RangeKey, (int)range);
+            Rebuild();
+        };
         return btn;
     }
 
     private static TimeSpan RangeInterval(Range r) => r switch
     {
+        Range.SixHours => TimeSpan.FromHours(6),
+        Range.TwelveHours => TimeSpan.FromHours(12),
+        Range.OneDay => TimeSpan.FromDays(1),
         Range.SevenDays => TimeSpan.FromDays(7),
         Range.FourteenDays => TimeSpan.FromDays(14),
         Range.ThirtyDays => TimeSpan.FromDays(30),
